@@ -18,12 +18,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: 配置 Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: 接受 SDK 许可并准备编译环境
+      - name: 接受预装 Android SDK 许可并准备编译环境
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
+          echo "ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
           chmod +x gradlew
 
       - name: 编译 ARM64 可直接安装的非调试版 APK
