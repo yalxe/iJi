@@ -23,6 +23,7 @@ import com.iji.app.accessibility.CapturePreferences
 import com.iji.app.accessibility.PaymentAccessibilityStatus
 import com.iji.app.ai.TempImages
 import com.iji.app.budget.NotificationHelper
+import com.iji.app.lansync.LanSyncManager
 import com.iji.app.ui.IjiApp
 import com.iji.app.ui.NavIntentHolder
 import com.iji.app.ui.Routes
@@ -58,7 +59,23 @@ class MainActivity : ComponentActivity() {
         // 提前创建 Activity 级共享 ViewModel：它持有首屏 Room 订阅。若等到 Compose
         // 首帧才创建，查询会排在窗口创建 / JIT / 首帧组合之后，账单白等近一秒。
         // owner 与 sharedMainViewModel() 一致，取到的是同一个实例。
-        ViewModelProvider(this).get(MainViewModel::class.java)
+        val mainVm = ViewModelProvider(this).get(MainViewModel::class.java)
+        // 启动 1.5 秒后静默探测局域网电脑中枢：仅在已配对、开启自动同步且电脑在线时自动双向同步
+        lifecycleScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1500L)
+            if (LanSyncManager.isAutoEnabled(this@MainActivity)) {
+                val out = LanSyncManager.syncNow(this@MainActivity, mainVm, silent = true)
+                if (out.success && (out.pushedInserted > 0 || out.pulledMissing > 0)) {
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            out.message,
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        }
         // 冷启动即由通知唤起：把通知携带的目标路由交给 Compose 侧导航
         NavIntentHolder.post(intent.getStringExtra(NotificationHelper.EXTRA_NAV_ROUTE))
         NotificationHelper.dismissReminderIfActioned(this, intent)

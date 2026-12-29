@@ -53,6 +53,8 @@ import com.iji.app.MainViewModel
 import com.iji.app.backup.BackupManager
 import com.iji.app.backup.CloudBackupManager
 import com.iji.app.backup.WebDavClient
+import com.iji.app.lansync.LanSyncDialog
+import com.iji.app.lansync.LanSyncManager
 import com.iji.app.data.repository.ConfigBackupRepository
 import com.iji.app.ui.components.ChoiceRow
 import com.iji.app.ui.components.IjiDialog
@@ -138,6 +140,8 @@ fun BackupSettingsScreen(
 
     // ── 导出（明文 JSON，换设备唯一可恢复的通道） ──
     var showExportPanel by remember { mutableStateOf(false) }
+    var showLanSyncDialog by remember { mutableStateOf(false) }
+    var lanSyncCfg by remember { mutableStateOf(LanSyncManager.loadConfig(context)) }
     var exportContent by remember { mutableStateOf(ExportContent.FULL) }
     var exportToDownloads by remember { mutableStateOf(true) }
     var pendingFileExport by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -486,6 +490,15 @@ fun BackupSettingsScreen(
             item(key = "other") {
                 IjiSettingsSection(title = "其他操作") {
                     IjiSettingsRow(
+                        title = "电脑中枢双向同步",
+                        subtitle = if (lanSyncCfg.paired) {
+                            "已配对（${lanSyncCfg.host.ifBlank { "自动发现" }}）· 上次 ${lanSyncCfg.lastSyncAt.ifBlank { "尚未同步" }}"
+                        } else {
+                            "免数据线局域网自动双向同步到电脑人生数据中枢"
+                        },
+                        onClick = { showLanSyncDialog = true },
+                    ) { IjiSettingValue() }
+                    IjiSettingsRow(
                         title = "WebDAV 云同步",
                         subtitle = if (cloudReady) {
                             "已连接 · 上次 " + if (lastSyncAt > 0) formatStamp(lastSyncAt) else "尚未同步"
@@ -521,6 +534,20 @@ fun BackupSettingsScreen(
         )
         }
     }
+
+    // ── 电脑中枢局域网双向同步弹窗 ──
+    LanSyncDialog(
+        show = showLanSyncDialog,
+        onDismiss = {
+            showLanSyncDialog = false
+            lanSyncCfg = LanSyncManager.loadConfig(context)
+        },
+        viewModel = viewModel,
+        onMessage = { msg ->
+            lanSyncCfg = LanSyncManager.loadConfig(context)
+            snackbar.show(msg)
+        },
+    )
 
     // ── 恢复确认：唯一一次确认，把"从哪来、包含什么、会怎么合并"讲清楚 ──
     val importItem = pendingRestore
