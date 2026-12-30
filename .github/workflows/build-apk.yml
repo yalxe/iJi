@@ -27,12 +27,35 @@ jobs:
           fi
           chmod +x gradlew
 
+      - name: 还原专属固定签名密钥（如已配置 GitHub Secrets）
+        env:
+          IJI_KEYSTORE_BASE64: ${{ secrets.IJI_KEYSTORE_BASE64 }}
+          IJI_KEYSTORE_PASSWORD: ${{ secrets.IJI_KEYSTORE_PASSWORD }}
+          IJI_KEY_ALIAS: ${{ secrets.IJI_KEY_ALIAS }}
+          IJI_KEY_PASSWORD: ${{ secrets.IJI_KEY_PASSWORD }}
+        run: |
+          if [ -n "$IJI_KEYSTORE_BASE64" ] && [ -n "$IJI_KEYSTORE_PASSWORD" ] && [ -n "$IJI_KEY_ALIAS" ]; then
+            KEY_PASS="${IJI_KEY_PASSWORD:-$IJI_KEYSTORE_PASSWORD}"
+            printf '%s' "$IJI_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > release.jks
+            printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$IJI_KEYSTORE_PASSWORD" "$IJI_KEY_ALIAS" "$KEY_PASS" > keystore.properties
+            keytool -list -keystore release.jks -storepass "$IJI_KEYSTORE_PASSWORD" -alias "$IJI_KEY_ALIAS" >/dev/null
+            echo "✅ 已启用专属固定 Release 签名（alias=$IJI_KEY_ALIAS）"
+          else
+            echo "⚠️ 未检测到固定签名 Secrets，本次将退回临时 debug 签名（不支持跨次覆盖安装）"
+          fi
+
       - name: 编译 ARM64 可直接安装的非调试版 APK
         run: ./gradlew :app:assembleReleasetest --no-daemon --stacktrace
 
-      - name: 检查产物列表
+      - name: 校验 APK 签名指纹与产物列表
         run: |
           ls -lh app/build/outputs/apk/releasetest/
+          APK=$(ls app/build/outputs/apk/releasetest/*arm64-v8a*.apk | head -n 1)
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ] && [ -n "$APK" ]; then
+            "$APKSIGNER" verify --print-certs "$APK"
+          fi
 
       - name: 上传 ARM64 APK 构建产物
         uses: actions/upload-artifact@v4
